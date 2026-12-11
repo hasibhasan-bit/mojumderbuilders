@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { toBnDigits } from "@/lib/bn";
+import { currentCustomer } from "@/lib/customerSession";
 
 const PHONES = (process.env.PUBLIC_CONTACT_PHONES ?? "01720443328,01851950095").split(",").map((p) => p.trim());
 const ADDRESS = "খাটরা বিলওয়াই, হাজীগঞ্জ, চাঁদপুর";
 
-export default function PublicLayout({ children }: { children: React.ReactNode }) {
+export default async function PublicLayout({ children }: { children: React.ReactNode }) {
+  const me = await currentCustomer();
   return (
     <div className="sf">
       <div className="sf-topbar">
@@ -24,10 +26,14 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
             <Link href="/">হোম</Link>
             <Link href="/#products">পণ্য</Link>
             <Link href="/#order">অর্ডার</Link>
-            <Link href="/track">অর্ডারের অবস্থা</Link>
             <a href="#contact">যোগাযোগ</a>
           </nav>
-          <Link href="/#order" className="sf-btn outline">অর্ডার করুন</Link>
+          <div className="sf-header-actions">
+            {me
+              ? <Link href="/account" className="sf-acct">👤 আমার অ্যাকাউন্ট</Link>
+              : <Link href="/account/login" className="sf-acct">লগইন / সাইন আপ</Link>}
+            <Link href="/#order" className="sf-btn outline">অর্ডার করুন</Link>
+          </div>
         </div>
       </header>
 
@@ -48,7 +54,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
             <div className="sf-footer-h">দ্রুত লিংক</div>
             <div><Link href="/#products">পণ্যের ধরন</Link></div>
             <div><Link href="/#order">অর্ডার করুন</Link></div>
-            <div><Link href="/track">অর্ডারের অবস্থা দেখুন</Link></div>
+            <div><Link href={me ? "/account" : "/account/login"}>{me ? "আমার অ্যাকাউন্ট" : "লগইন / সাইন আপ"}</Link></div>
           </div>
         </div>
         <div className="sf-footer-bottom"><div className="sf-wrap">© {toBnDigits(new Date().getFullYear())} মজুমদার বিল্ডার্স</div></div>

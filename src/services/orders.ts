@@ -59,6 +59,12 @@ async function insertLines(db: Db, orderId: number, lines: LineInput[], startNo 
 
 export interface PublicOrderInput {
   name: string; phone: string; address: string; preferredDate?: string | null; note?: string | null;
+  /** true when the mobile number is also the customer's WhatsApp number */
+  phoneIsWhatsapp?: boolean;
+  /** separate WhatsApp number, used only when phoneIsWhatsapp is false */
+  whatsappPhone?: string | null;
+  /** website customer account placing the order (logged in, or signing up with this order) */
+  accountId?: number | null;
   lines: { productId: number; uom: string; qty: string }[];
   website?: string; // honeypot
 }
@@ -71,6 +77,12 @@ export async function createPublicOrder(db: Db, input: PublicOrderInput, ip: str
   if (!input.name?.trim() || input.name.trim().length < 2) errors.name = "নাম লিখুন";
   if (!phone) errors.phone = "সঠিক মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)";
   if (!input.address?.trim() || input.address.trim().length < 4) errors.address = "ডেলিভারির ঠিকানা লিখুন";
+  let whatsappPhone: string | null = null;
+  if (input.phoneIsWhatsapp) whatsappPhone = phone;
+  else {
+    whatsappPhone = normalizePhone(input.whatsappPhone ?? "");
+    if (!whatsappPhone) errors.whatsappPhone = "সঠিক হোয়াটসঅ্যাপ নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)";
+  }
   const lines = (input.lines ?? [])
     .map((l) => ({ productId: Number(l.productId), uom: String(l.uom), qty: parseNumberInput(l.qty) ?? "" }))
     .filter((l) => l.productId && l.qty && D(l.qty).gt(0));
@@ -90,9 +102,10 @@ export async function createPublicOrder(db: Db, input: PublicOrderInput, ip: str
   let ref = newPublicRef();
   for (let i = 0; i < 5 && (await maybeOne(db, "select 1 from orders where public_ref=$1", [ref])); i++) ref = newPublicRef();
   const o = await one(db,
-    `insert into orders(order_no, public_ref, source, contact_name, contact_phone, delivery_address, preferred_date, customer_note)
-     values ($1,$2,'website',$3,$4,$5,$6,$7) returning id`,
-    [orderNo, ref, input.name.trim().slice(0, 120), phone, input.address.trim().slice(0, 500), input.preferredDate || null, input.note?.trim().slice(0, 1000) || null]);
+    `insert into orders(order_no, public_ref, source, contact_name, contact_phone, delivery_address, preferred_date, customer_note, whatsapp_phone, account_id)
+     values ($1,$2,'website',$3,$4,$5,$6,$7,$8,$9) returning id`,
+    [orderNo, ref, input.name.trim().slice(0, 120), phone, input.address.trim().slice(0, 500), input.preferredDate || null, input.note?.trim().slice(0, 1000) || null,
+     whatsappPhone, input.accountId ?? null]);
   await insertLines(db, o.id, lines);
   await event(db, o.id, null, "created", "ওয়েবসাইট থেকে অর্ডার রিকোয়েস্ট এসেছে", { ip });
   await audit(db, { action: "create", entity: "order", entityId: o.id, data: { source: "website" }, ip });
@@ -224,6 +237,8 @@ export async function listOrders(db: Db, actor: Actor, f: OrderFilter = {}) {
 export interface OrderUpdate {
   unitId?: number | null; assignedTo?: number | null; nextFollowupAt?: string | null; contactNote?: string | null;
   deliveryAddress?: string | null; preferredDate?: string | null; internalNote?: string | null; customerId?: number | null;
+  /** recorded by staff after talking to the customer: 'own' = customer's vehicle, 'company' = Mojumder Builders vehicle */
+  transportMode?: string | null;
 }
 
 export async function updateOrder(db: Db, actor: Actor, orderId: number, u: OrderUpdate) {
@@ -241,6 +256,10 @@ export async function updateOrder(db: Db, actor: Actor, orderId: number, u: Orde
   if (u.preferredDate !== undefined) changes.preferred_date = u.preferredDate || null;
   if (u.internalNote !== undefined) changes.internal_note = u.internalNote;
   if (u.customerId !== undefined) changes.customer_id = u.customerId;
+  if (u.transportMode !== undefined && (u.transportMode || null) !== o.transport_mode) {
+    if (u.transportMode && !["own", "company"].includes(u.transportMode)) throw new ValidationError("গাড়ির ধরন সঠিক নয়");
+    changes.transport_mode = u.transportMode || null;
+  }
   if (u.contactNote) changes.last_contact_at = new Date().toISOString();
   const keys = Object.keys(changes);
   if (keys.length) {

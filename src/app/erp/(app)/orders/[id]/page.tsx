@@ -6,13 +6,14 @@ import { load } from "@/lib/page";
 import { D } from "@/lib/num";
 import { fmtQty, toBnDigits } from "@/lib/bn";
 import { getOrderDetail, formatRef, SOURCE_BN } from "@/services/orders";
+import { accountForPhone } from "@/services/customerAccounts";
 import { unitsFor, staffOptions, warehousesFor, cashAccounts, openTrips } from "@/services/lookups";
 import { listVehicles, listDrivers } from "@/services/delivery";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { PageHead, Status, Tk, Qty, DateBn, DateTimeBn, Denied } from "@/components/ui";
 import {
   updateOrderAction, quoteAction, acceptQuoteAction, confirmOrderAction, cancelOrderAction, createChallanAction, postChallanAction,
-  cancelChallanAction, invoiceAction, receiptAction, allocateAction, salesReturnAction, noteAction,
+  cancelChallanAction, invoiceAction, receiptAction, allocateAction, salesReturnAction, noteAction, verifyCustomerAccountAction,
 } from "../../../actions";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     `select 'receipt' as type, id, receipt_no as no, amount - applied as unapplied, unit_id from customer_receipts where customer_id=$1 and amount > applied
      union all select 'credit_note', id, return_no, credit_amount - applied, unit_id from sales_returns where customer_id=$1 and status='posted' and credit_amount > applied`, [d.customer.id]) : [];
   const editable = ["request", "quoted", "accepted"].includes(o.status);
+  const account = await accountForPhone(db, o.contact_phone);
 
   return (
     <>
@@ -52,8 +54,29 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {d.customer ? <p>গ্রাহক: <Link href={`/erp/customers/${d.customer.id}`}>{d.customer.name} ({d.customer.code})</Link>
             {d.balances && <> · পাওনা <Tk v={d.balances.receivable} /> · অগ্রিম <Tk v={d.balances.advance} /></>}</p>
             : <p className="muted">গ্রাহক রেকর্ড এখনো যুক্ত হয়নি (নিশ্চিত করার সময় মোবাইল দিয়ে মিলিয়ে তৈরি হবে)।</p>}
+          <p>হোয়াটসঅ্যাপ: {o.whatsapp_phone
+              ? <><a href={`https://wa.me/88${o.whatsapp_phone}`} target="_blank" rel="noopener noreferrer">{o.whatsapp_phone}</a>{o.whatsapp_phone === o.contact_phone && <span className="muted"> (মোবাইল নম্বরই)</span>}</>
+              : "—"}
+            <br />গাড়ি: {o.transport_mode === "own" ? <span className="badge info">গ্রাহকের নিজস্ব গাড়ি</span>
+              : o.transport_mode === "company" ? <span className="badge info">মজুমদার বিল্ডার্সের গাড়ি</span> : "—"}</p>
           <p>ঠিকানা: {o.delivery_address ?? "—"}<br />পছন্দের তারিখ: <DateBn v={o.preferred_date} /><br />ইউনিট: {d.unit?.name_bn ?? <span className="badge warn">নির্ধারিত নয়</span>}<br />দায়িত্বপ্রাপ্ত: {d.assignee?.full_name ?? "—"}<br />শেষ যোগাযোগ: <DateTimeBn v={o.last_contact_at} /> · পরবর্তী ফলোআপ: <DateTimeBn v={o.next_followup_at} /></p>
           {o.customer_note && <p className="alert info">গ্রাহকের মন্তব্য: {o.customer_note}</p>}
+          {account && (
+            <div className={`alert ${account.verified_at ? "ok" : "warn"}`}>
+              <b>ওয়েবসাইট অ্যাকাউন্ট:</b> {account.name} ({account.phone}) · খোলা হয়েছে <DateBn v={account.created_at} />
+              <br />
+              {account.verified_at
+                ? <>যাচাইকৃত: {account.verified_by_name ?? "—"}, <DateTimeBn v={account.verified_at} />। গ্রাহক এই নম্বরের সব অর্ডার ও ইনভয়েস দেখতে পান।</>
+                : <>যাচাই হয়নি। গ্রাহক এখন শুধু অ্যাকাউন্ট থেকে দেওয়া অর্ডার দেখতে পান। ফোনে কথা বলে নিশ্চিত হলে যাচাই করুন, তখন এই নম্বরের সব অর্ডার ও ইনভয়েস দেখবেন।</>}
+              {can(a, "customer.edit") && (
+                <div style={{ marginTop: ".5rem" }}><ActionForm action={verifyCustomerAccountAction}>
+                  <input type="hidden" name="account_id" value={account.id} />
+                  <input type="hidden" name="verified" value={account.verified_at ? "0" : "1"} />
+                  <SubmitButton className={`btn small${account.verified_at ? " secondary" : ""}`}>{account.verified_at ? "যাচাই বাতিল করুন" : "অ্যাকাউন্ট যাচাই করুন"}</SubmitButton>
+                </ActionForm></div>
+              )}
+            </div>
+          )}
         </div>
         {can(a, "order.edit") && (
           <ActionForm action={updateOrderAction} className="card">
@@ -63,6 +86,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               {editable && can(a, "order.assign_unit") && <div><label>ইউনিট</label><select name="unit_id" defaultValue={o.unit_id ?? ""}><option value="">—</option>{units.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}</select></div>}
               <div><label>দায়িত্বপ্রাপ্ত কর্মী</label><select name="assigned_to" defaultValue={o.assigned_to ?? ""}><option value="">—</option>{staff.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>
               <div><label>পরবর্তী ফলোআপ</label><input type="datetime-local" name="next_followup_at" /></div>
+              <div><label>মাল কোন গাড়িতে যাবে</label><select name="transport_mode" defaultValue={o.transport_mode ?? ""}><option value="">— এখনো জানা নেই</option><option value="own">গ্রাহকের নিজস্ব গাড়ি</option><option value="company">মজুমদার বিল্ডার্সের গাড়ি</option></select></div>
               {!d.customer && d.customerMatches.length > 0 && <div><label>গ্রাহক মেলান</label><select name="customer_id"><option value="">—</option>{d.customerMatches.map((c: any) => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}</select></div>}
               <div style={{ gridColumn: "1 / -1" }}><label>যোগাযোগের নোট</label><input name="contact_note" placeholder="যেমন: ফোন করেছি, বিকেলে জানাবেন" /></div>
             </div>

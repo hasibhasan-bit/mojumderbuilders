@@ -9,6 +9,7 @@ import {
 import { createChallan, postChallan, cancelDraftChallan, createVehicle, createDriver, createTrip, addTripExpense, closeTrip } from "@/services/delivery";
 import { createInvoice, createReceipt, allocateToInvoice, createSalesReturn } from "@/services/billing";
 import { createCustomer, updateCustomer } from "@/services/customers";
+import { setAccountVerified } from "@/services/customerAccounts";
 import { upsertProduct } from "@/services/catalog";
 import {
   createSupplier, addSupplierRate, createPurchaseOrder, receiveGoods, createSupplierBill, createSupplierPayment, allocateToBill,
@@ -56,8 +57,13 @@ export const updateOrderAction = staffAction(async (a, fd, db) => {
   if (fd.has("delivery_address")) u.deliveryAddress = sn(fd, "delivery_address");
   if (fd.has("preferred_date")) u.preferredDate = sn(fd, "preferred_date");
   if (fd.has("customer_id") && s(fd, "customer_id")) u.customerId = n(fd, "customer_id");
+  if (fd.has("transport_mode")) u.transportMode = sn(fd, "transport_mode");
   if (s(fd, "contact_note")) u.contactNote = s(fd, "contact_note");
   await updateOrder(db, a, id, u);
+});
+
+export const verifyCustomerAccountAction = staffAction(async (a, fd, db) => {
+  await setAccountVerified(db, a, Number(s(fd, "account_id")), s(fd, "verified") === "1");
 });
 
 export const replaceLinesAction = staffAction(async (a, fd, db) => {

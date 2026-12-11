@@ -107,7 +107,7 @@ async function main() {
   // ── orders in various states
   // 1) the acceptance-flow brick order (website → quote → confirm → two challans, invoice, advance applied)
   const adv = await tx((x) => createReceipt(x, acc, { customerId: rahim.id, unitId: 2, amount: "20000", accountId: cash, note: "আগাম জমা", idempotencyKey: "seed-adv-rahim" }));
-  const web = await tx((x) => createPublicOrder(x, { name: "রহিম কনস্ট্রাকশন", phone: "০১৭১১২২৩৩৪৪", address: "হাজীগঞ্জ বাজার রোড, প্লট ১২", preferredDate: null, note: "সকালে দিলে ভালো", lines: [{ productId: P.brick1, uom: "pcs", qty: "2000" }] }, "seed"));
+  const web = await tx((x) => createPublicOrder(x, { name: "রহিম কনস্ট্রাকশন", phone: "০১৭১১২২৩৩৪৪", address: "হাজীগঞ্জ বাজার রোড, প্লট ১২", preferredDate: null, note: "সকালে দিলে ভালো", phoneIsWhatsapp: true, lines: [{ productId: P.brick1, uom: "pcs", qty: "2000" }] }, "seed"));
   await tx((x) => updateOrder(x, sales2, web.orderId, { unitId: 2, contactNote: "ফোনে কথা হয়েছে; দর জানানো হলো" }));
   let od = await getOrderDetail(db, sales2, web.orderId);
   const qt = await tx((x) => createQuotation(x, sales2, web.orderId, { lines: [{ orderLineId: od.lines[0].id, rate: "12" }], transportCharge: "2000", deliveryEstimate: "২ দিনের মধ্যে" }));
@@ -122,7 +122,7 @@ async function main() {
   await tx((x) => allocateToInvoice(x, acc, { sourceType: "receipt", sourceId: adv.receipt.id, invoiceId: inv.id, amount: "10000" }));
 
   // 2) a fresh website request with no unit yet
-  await tx((x) => createPublicOrder(x, { name: "আনোয়ার হোসেন", phone: "01556677889", address: "টোরাগড়, হাজীগঞ্জ", note: "দাম জানাবেন", lines: [{ productId: P.sylhet, uom: "cft", qty: "500" }, { productId: P.stone, uom: "cft", qty: "300" }] }, "seed"));
+  await tx((x) => createPublicOrder(x, { name: "আনোয়ার হোসেন", phone: "01556677889", address: "টোরাগড়, হাজীগঞ্জ", note: "দাম জানাবেন", phoneIsWhatsapp: false, whatsappPhone: "01812345678", lines: [{ productId: P.sylhet, uom: "cft", qty: "500" }, { productId: P.stone, uom: "cft", qty: "300" }] }, "seed"));
   // 3) phone order at MBM3, quoted and waiting, follow-up due
   const ph = await tx((x) => createStaffOrder(x, sales3, { source: "phone", unitId: 3, customerId: karim.id, nextFollowupAt: new Date(Date.now() - 3600e3).toISOString(), lines: [{ productId: P.rod12, uom: "ton", qty: "1.5" }, { productId: P.cement, uom: "bag", qty: "100" }] }));
   od = await getOrderDetail(db, sales3, ph.orderId);

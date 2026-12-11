@@ -1,23 +1,46 @@
 "use server";
+import { headers } from "next/headers";
 import { tx } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { clientIp } from "@/lib/session";
+import { currentCustomer, setCustomerCookie } from "@/lib/customerSession";
 import { createPublicOrder, trackOrder } from "@/services/orders";
+import { createAccount, limitCustomerAuth, startSession } from "@/services/customerAccounts";
 
 export type PublicOrderPayload = {
   name: string; phone: string; address: string; preferredDate?: string; note?: string; website?: string;
+  phoneIsWhatsapp?: boolean; whatsappPhone?: string;
+  /** set when the customer ticks "open an account" (ignored if already logged in) */
+  password?: string;
   lines: { productId: number; uom: string; qty: string }[];
 };
 
 export async function submitOrder(p: PublicOrderPayload): Promise<{ ref?: string; error?: string; fields?: Record<string, string> }> {
   try {
     const ip = await clientIp();
-    const r = await tx((db) => createPublicOrder(db, {
-      name: String(p.name ?? ""), phone: String(p.phone ?? ""), address: String(p.address ?? ""),
-      preferredDate: p.preferredDate || null, note: p.note || null, website: p.website,
-      lines: (Array.isArray(p.lines) ? p.lines : []).slice(0, 25).map((l) => ({ productId: Number(l.productId), uom: String(l.uom), qty: String(l.qty) })),
-    }, ip));
-    return { ref: r.displayRef };
+    const me = await currentCustomer();
+    const wantsAccount = !me && typeof p.password === "string" && p.password.length > 0;
+    if (wantsAccount) await limitCustomerAuth("signup", ip);
+    const r = await tx(async (db) => {
+      let accountId = me?.id ?? null;
+      let session: { token: string; maxAge: number } | null = null;
+      if (wantsAccount) {
+        const a = await createAccount(db, { name: String(p.name ?? ""), phone: String(p.phone ?? ""), password: String(p.password) }, ip);
+        accountId = a.id;
+        session = await startSession(db, a.id, ip, (await headers()).get("user-agent") ?? undefined);
+      }
+      const order = await createPublicOrder(db, {
+        name: String(p.name ?? ""), phone: String(p.phone ?? ""), address: String(p.address ?? ""),
+        preferredDate: p.preferredDate || null, note: p.note || null, website: p.website,
+        phoneIsWhatsapp: p.phoneIsWhatsapp === true,
+        whatsappPhone: p.whatsappPhone ? String(p.whatsappPhone) : null,
+        accountId,
+        lines: (Array.isArray(p.lines) ? p.lines : []).slice(0, 25).map((l) => ({ productId: Number(l.productId), uom: String(l.uom), qty: String(l.qty) })),
+      }, ip);
+      return { order, session };
+    });
+    if (r.session) await setCustomerCookie(r.session);
+    return { ref: r.order.displayRef };
   } catch (e) {
     if (e instanceof AppError) return { error: e.message, fields: (e as any).fields };
     console.error(e);

@@ -2,6 +2,7 @@ import { getPool } from "@/lib/db";
 import { listPublicProducts } from "@/services/catalog";
 import { toBnDigits } from "@/lib/bn";
 import OrderForm from "./OrderForm";
+import { currentCustomer } from "@/lib/customerSession";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,7 @@ const PHONE = (process.env.PUBLIC_CONTACT_PHONES ?? "01720443328").split(",")[0]
 const AREAS = ["হাজীগঞ্জ", "চাঁদপুর", "শাহরাস্তি", "কচুয়া", "রামগঞ্জ", "লক্ষ্মীপুর", "নোয়াখালী", "রহিমানগর", "রায়পুর", "কুমিল্লা", "লাকসাম"];
 
 export default async function Home() {
+  const me = await currentCustomer();
   const products = await listPublicProducts(getPool());
   return (
     <>
@@ -38,7 +40,7 @@ export default async function Home() {
       </section>
 
       <div className="sf-wrap">
-        <OrderForm products={JSON.parse(JSON.stringify(products))} />
+        <OrderForm products={JSON.parse(JSON.stringify(products))} me={me ? { name: me.name, phone: me.phone } : null} />
 
         <section className="sf-section">
           <h2 className="sf-h2">অর্ডার করবেন যেভাবে</h2>

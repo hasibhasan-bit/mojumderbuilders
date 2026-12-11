@@ -101,6 +101,35 @@ td:has(> span.num:only-child) { text-align: right; }
 .sf-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
 .sf-nav a { font-size: 15px; padding: 9px 0; color: var(--sf-ink); }
 .sf-nav a:hover { color: var(--sf-accent); text-decoration: none; }
+.sf-header-actions { display: flex; align-items: center; gap: 12px; }
+.sf-acct { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--sf-line-2); background: #fff; color: var(--sf-navy) !important; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.sf-acct:hover { border-color: var(--sf-accent); color: var(--sf-accent) !important; text-decoration: none; }
+.sf-auth-page { display: flex; justify-content: center; }
+.sf-auth { width: 100%; max-width: 420px; padding: 24px; gap: 4px; overflow: visible; }
+.sf-auth .sf-h2 { margin: 0 0 4px; }
+.sf-auth label { margin-top: 10px; }
+.sf-auth .sf-btn { margin-top: 16px; }
+.sf-auth-alt { margin-top: 12px; text-align: center; }
+.sf-field-err { color: var(--err); font-size: 14px; line-height: 20px; margin-top: 2px; }
+.sf-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.sf-panel-head h1 { margin: 0; font-size: 26px; line-height: 34px; color: var(--sf-navy); }
+.sf-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.sf-stat { padding: 14px 16px; }
+.sf-stat b { display: block; font-size: 22px; line-height: 30px; color: var(--sf-ink); }
+.sf-order { padding: 16px; margin-bottom: 12px; }
+.sf-order-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: baseline; }
+.sf-order-ref { font-weight: 700; letter-spacing: .03em; }
+.sf-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.sf-order ul { margin: 6px 0 0; padding-left: 18px; }
+.sf-order li { font-size: 15px; }
+.sf-table { width: 100%; border-collapse: collapse; background: #fff; font-size: 15px; }
+.sf-table th, .sf-table td { padding: 10px 12px; border-bottom: 1px solid var(--sf-line); text-align: left; }
+.sf-table th { color: var(--sf-muted); font-weight: 600; font-size: 14px; }
+.sf-table .num { text-align: right; }
+.sf-table-wrap { overflow-x: auto; border: 1px solid var(--sf-line); border-radius: 14px; }
+.sf-sum td { padding: 8px 4px; }
+.sf-sum-total td { font-weight: 700; border-top: 2px solid var(--sf-line-2); }
+.sf-stat .badge { margin-top: 4px; }
 .sf-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border-radius: 10px; border: 1.5px solid var(--sf-accent); background: var(--sf-accent); color: #fff !important; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: none; width: 100%; }
 .sf-btn:hover { background: var(--sf-accent-2); border-color: var(--sf-accent-2); text-decoration: none; }
 .sf-btn[disabled] { opacity: .6; cursor: wait; }
@@ -158,6 +187,8 @@ td:has(> span.num:only-child) { text-align: right; }
 .sf-form { margin-top: 24px; padding: 20px; overflow: visible; }
 .sf-form .sf-title { margin-bottom: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sf-form .sf-btn { margin-top: 16px; min-height: 52px; font-size: 17px; width: 100%; }
+.sf-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 6px 0 0; color: var(--sf-ink) !important; font-size: 15px; cursor: pointer; }
+.sf-check input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--sf-accent); }
 .sf-step { padding: 20px; }
 .sf-step-n { width: 40px; height: 40px; border-radius: 50%; background: var(--sf-accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; margin-bottom: 12px; }
 .sf-footer { background: var(--sf-ink); color: var(--sf-line); font-size: 15px; line-height: 24px; }
@@ -174,6 +205,8 @@ td:has(> span.num:only-child) { text-align: right; }
   .sf-nav { order: 3; width: 100%; gap: 0 16px; overflow-x: auto; flex-wrap: nowrap; }
   .sf-nav a { white-space: nowrap; }
   .sf-header .sf-btn.outline { display: none; }
+  .sf-acct { min-height: 40px; padding: 0 10px; font-size: 14px; }
+  .sf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sf-brand { font-size: 20px; }
   .sf-hero-cta .sf-btn { flex: 1 1 auto; }
   .sf-grid, .sf-grid.cats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

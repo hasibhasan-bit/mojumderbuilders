@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitOrder } from "./actions";
 import { categoryImage, isPackshot, productImage } from "./images";
@@ -16,10 +17,15 @@ function Img({ src, alt }: { src: string | null; alt: string }) {
   return <img className={`sf-img${isPackshot(src) ? " pack" : ""}`} src={src} alt={alt} loading="lazy" />;
 }
 
-export default function OrderForm({ products }: { products: P[] }) {
+export default function OrderForm({ products, me }: { products: P[]; me: { name: string; phone: string } | null }) {
   const router = useRouter();
   const [items, setItems] = useState<Record<number, { qty: string; uom: string }>>({});
-  const [f, setF] = useState({ name: "", phone: "", address: "", preferredDate: "", note: "", website: "" });
+  const [f, setF] = useState({
+    name: me?.name ?? "", phone: me?.phone ?? "", address: "", preferredDate: "", note: "", website: "",
+    phoneIsWhatsapp: false, whatsappPhone: "",
+  });
+  const [makeAccount, setMakeAccount] = useState(false);
+  const [password, setPassword] = useState("");
   const [err, setErr] = useState<{ error?: string; fields?: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [cat, setCat] = useState<string>("");
@@ -54,7 +60,10 @@ export default function OrderForm({ products }: { products: P[] }) {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(null);
-    const res = await submitOrder({ ...f, lines: selected.map(([id, v]) => ({ productId: Number(id), uom: v.uom, qty: v.qty })) });
+    const res = await submitOrder({
+      ...f, password: !me && makeAccount ? password : undefined,
+      lines: selected.map(([id, v]) => ({ productId: Number(id), uom: v.uom, qty: v.qty })),
+    });
     setBusy(false);
     if (res.ref) router.push(`/order/received?ref=${encodeURIComponent(res.ref)}`);
     else setErr(res);
@@ -146,10 +155,38 @@ export default function OrderForm({ products }: { products: P[] }) {
             <h3 className="sf-title">আপনার তথ্য {selected.length > 0 && <span className="badge info">{bn(String(selected.length))}টি পণ্য বাছাই</span>}</h3>
             <div className="grid c2">
               <div><label htmlFor="name">নাম *</label><input id="name" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></div>
-              <div><label htmlFor="phone">মোবাইল নম্বর *</label><input id="phone" required inputMode="tel" placeholder="০১৭XXXXXXXX" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" /></div>
+              <div><label htmlFor="phone">মোবাইল নম্বর *</label><input id="phone" required inputMode="tel" placeholder="০১৭XXXXXXXX" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" />
+                <label className="sf-check">
+                  <input type="checkbox" checked={f.phoneIsWhatsapp} onChange={(e) => setF({ ...f, phoneIsWhatsapp: e.target.checked })} />
+                  <span>এই নম্বরটাই আমার হোয়াটসঅ্যাপ নম্বর</span>
+                </label>
+              </div>
+              {!f.phoneIsWhatsapp && (
+                <div><label htmlFor="whatsapp">হোয়াটসঅ্যাপ নম্বর *</label>
+                  <input id="whatsapp" required inputMode="tel" placeholder="০১৭XXXXXXXX" value={f.whatsappPhone} onChange={(e) => setF({ ...f, whatsappPhone: e.target.value })} />
+                  <div className="sf-sub">মোবাইল নম্বর হোয়াটসঅ্যাপে না থাকলে আপনার হোয়াটসঅ্যাপ নম্বর লিখুন</div>
+                </div>
+              )}
               <div style={{ gridColumn: "1 / -1" }}><label htmlFor="address">ডেলিভারির ঠিকানা *</label><textarea id="address" required value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></div>
               <div><label htmlFor="date">পছন্দের ডেলিভারির তারিখ</label><input id="date" type="date" value={f.preferredDate} onChange={(e) => setF({ ...f, preferredDate: e.target.value })} /></div>
               <div><label htmlFor="note">মন্তব্য</label><input id="note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+              {me ? (
+                <div className="sf-sub" style={{ gridColumn: "1 / -1" }}>আপনি লগইন করা আছেন। এই অর্ডারটা <Link href="/account">আপনার অ্যাকাউন্টে</Link> দেখা যাবে।</div>
+              ) : (
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <label className="sf-check">
+                    <input type="checkbox" checked={makeAccount} onChange={(e) => setMakeAccount(e.target.checked)} />
+                    <span>এই তথ্য দিয়ে একটা অ্যাকাউন্ট খুলুন (পরে অর্ডারের অবস্থা দেখতে পারবেন)</span>
+                  </label>
+                  {makeAccount && (
+                    <div style={{ maxWidth: 360 }}>
+                      <label htmlFor="acct-pass">পাসওয়ার্ড দিন (অন্তত ৬ অক্ষর) *</label>
+                      <input id="acct-pass" type="password" autoComplete="new-password" minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} />
+                    </div>
+                  )}
+                  <div className="sf-sub">আগেই অ্যাকাউন্ট আছে? <Link href="/account/login?next=/%23order">লগইন করুন</Link></div>
+                </div>
+              )}
               <div style={{ position: "absolute", left: "-9999px" }} aria-hidden><label>Website</label><input tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></div>
             </div>
             {err?.error && <div className="alert err" role="alert">{err.error}{err.fields && <ul>{Object.values(err.fields).map((v) => <li key={v}>{v}</li>)}</ul>}</div>}

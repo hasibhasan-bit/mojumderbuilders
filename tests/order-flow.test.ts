@@ -46,12 +46,15 @@ describe("2,000 brick order end-to-end", () => {
   it("1. customer submits a website order (no login) and gets a reference", async () => {
     const res = await tx((c) => createPublicOrder(c, {
       name: "রহিম মিয়া", phone: PHONE_BN, address: "হাজীগঞ্জ বাজার, চাঁদপুর", preferredDate: "2026-12-15", note: "সকালে দিলে ভালো",
+      phoneIsWhatsapp: true,
       lines: [{ productId: brickId, uom: "pcs", qty: "২০০০" }],
     }, "10.0.0.1"));
     orderId = res.orderId; publicRef = res.publicRef;
     expect(res.displayRef).toMatch(/^MB-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     const o = await one(getPool(), "select * from orders where id=$1", [orderId]);
     expect(o.contact_phone).toBe(PHONE); // Bangla digits normalised
+    expect(o.transport_mode).toBeNull(); // staff record this later, after phoning the customer
+    expect(o.whatsapp_phone).toBe(PHONE); // "same as mobile" ticked
     expect(o.status).toBe("request");
     expect(o.unit_id).toBeNull();
     // limited public tracking needs both reference and phone
