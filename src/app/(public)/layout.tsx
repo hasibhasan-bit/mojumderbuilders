@@ -2,26 +2,61 @@ import Link from "next/link";
 import { toBnDigits } from "@/lib/bn";
 
 const PHONES = (process.env.PUBLIC_CONTACT_PHONES ?? "01720443328,01851950095").split(",").map((p) => p.trim());
+const ADDRESS = "খাটরা বিলওয়াই, হাজীগঞ্জ, চাঁদপুর";
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <header className="pub-header">
-        <div className="pub-wrap" style={{ padding: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-          <Link href="/" style={{ fontWeight: 700, fontSize: "1.15rem" }}>মজুমদার বিল্ডার্স</Link>
-          <nav style={{ display: "flex", gap: "1rem" }}>
-            <Link href="/">পণ্য ও অর্ডার</Link>
+    <div className="sf">
+      <div className="sf-topbar">
+        <div className="sf-wrap sf-topbar-in">
+          <span>হটলাইন: <a href={`tel:${PHONES[0]}`}>{toBnDigits(PHONES[0])}</a></span>
+          <span>{ADDRESS}</span>
+        </div>
+      </div>
+
+      <header className="sf-header">
+        <div className="sf-wrap sf-header-in">
+          <Link href="/" className="sf-brand">
+            <span className="sf-logo"><img src="/images/logo.jpg" alt="" /></span>
+            <span>মজুমদার বিল্ডার্স</span>
+          </Link>
+          <nav aria-label="প্রধান মেনু" className="sf-nav">
+            <Link href="/">হোম</Link>
+            <Link href="/#products">পণ্য</Link>
+            <Link href="/#order">অর্ডার</Link>
             <Link href="/track">অর্ডারের অবস্থা</Link>
+            <a href="#contact">যোগাযোগ</a>
           </nav>
+          <Link href="/#order" className="sf-btn outline">অর্ডার করুন</Link>
         </div>
       </header>
-      <main className="pub-wrap">{children}</main>
-      <footer className="pub-wrap muted" style={{ paddingBottom: "5rem" }}>
-        মজুমদার বিল্ডার্স, হাজীগঞ্জ, চাঁদপুর। যোগাযোগ: {PHONES.map((p, i) => <span key={p}>{i > 0 && ", "}<a href={`tel:${p}`}>{toBnDigits(p)}</a></span>)}
+
+      <main>{children}</main>
+
+      <footer id="contact" className="sf-footer">
+        <div className="sf-wrap sf-footer-in">
+          <div>
+            <div className="sf-footer-logo"><img src="/images/logo.jpg" alt="মজুমদার বিল্ডার্স, বিল্ডিং নির্মাণ সামগ্রী বিক্রেতা ও সরবরাহকারী" /></div>
+            <p>ইট, বালু, রড, সিমেন্ট, পাথর ও ব্লকসহ নির্মাণ সামগ্রী, নিজস্ব গাড়িতে সরবরাহ।</p>
+          </div>
+          <div>
+            <div className="sf-footer-h">যোগাযোগ</div>
+            {PHONES.map((p, i) => <div key={p}>{i === 0 ? "হটলাইন" : "মোবাইল"}: <a href={`tel:${p}`}>{toBnDigits(p)}</a></div>)}
+            <div>ঠিকানা: {ADDRESS}</div>
+          </div>
+          <div>
+            <div className="sf-footer-h">দ্রুত লিংক</div>
+            <div><Link href="/#products">পণ্যের ধরন</Link></div>
+            <div><Link href="/#order">অর্ডার করুন</Link></div>
+            <div><Link href="/track">অর্ডারের অবস্থা দেখুন</Link></div>
+          </div>
+        </div>
+        <div className="sf-footer-bottom"><div className="sf-wrap">© {toBnDigits(new Date().getFullYear())} মজুমদার বিল্ডার্স</div></div>
       </footer>
+
       <div className="callbar">
         {PHONES.map((p) => <a key={p} className="btn secondary small" href={`tel:${p}`}>📞 {toBnDigits(p)}</a>)}
       </div>
-    </>
+    </div>
   );
 }
