@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import { tx } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { clientIp } from "@/lib/session";
-import { setCustomerCookie } from "@/lib/customerSession";
+import { currentCustomer, setCustomerCookie } from "@/lib/customerSession";
+import { getPool } from "@/lib/db";
+import { rateLimit } from "@/lib/ratelimit";
 import {
-  CUSTOMER_SESSION_COOKIE, createAccount, customerLogin, customerLogout, limitCustomerAuth, startSession,
+  CUSTOMER_SESSION_COOKIE, changeOwnPassword, createAccount, customerLogin, customerLogout, limitCustomerAuth, startSession,
 } from "@/services/customerAccounts";
 
 type FormState = { error?: string; fields?: Record<string, string> } | null;
@@ -59,4 +61,24 @@ export async function customerLogoutAction() {
   if (t) await tx((db) => customerLogout(db, t));
   c.delete(CUSTOMER_SESSION_COOKIE);
   redirect("/");
+}
+
+type PasswordState = { ok?: boolean; error?: string; fields?: Record<string, string> } | null;
+
+export async function changePasswordAction(_prev: PasswordState, fd: FormData): Promise<PasswordState> {
+  const me = await currentCustomer();
+  const token = (await cookies()).get(CUSTOMER_SESSION_COOKIE)?.value;
+  if (!me || !token) redirect("/account/login");
+  try {
+    const ip = await clientIp();
+    await rateLimit(getPool(), `cust:pwchange:${me.id}`, 10, 15 * 60);
+    await tx((db) => changeOwnPassword(db, me, {
+      current: String(fd.get("current") ?? ""), next: String(fd.get("next") ?? ""), confirm: String(fd.get("confirm") ?? ""),
+    }, token, ip));
+  } catch (e) {
+    if (e instanceof AppError) return { error: e.message, fields: (e as any).fields };
+    console.error(e);
+    return { error: "এখন পাসওয়ার্ড বদলানো যাচ্ছে না।" };
+  }
+  return { ok: true };
 }

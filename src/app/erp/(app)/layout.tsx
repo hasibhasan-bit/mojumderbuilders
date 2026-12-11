@@ -9,6 +9,7 @@ const NAV: { sec: string; items: { href: string; label: string; perm: Perm }[] }
     { href: "/erp/orders", label: "অর্ডার", perm: "order.view" },
     { href: "/erp/orders/new", label: "নতুন অর্ডার এন্ট্রি", perm: "order.edit" },
     { href: "/erp/customers", label: "গ্রাহক", perm: "customer.view" },
+    { href: "/erp/customers/logins", label: "গ্রাহক লগইন", perm: "customer.view" },
     { href: "/erp/invoices", label: "ইনভয়েস", perm: "order.view" },
     { href: "/erp/receipts", label: "টাকা গ্রহণ", perm: "receipt.create" },
   ] },

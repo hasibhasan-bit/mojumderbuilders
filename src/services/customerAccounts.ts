@@ -23,7 +23,11 @@ const MIN_PASSWORD = 6;
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 const DUMMY_HASH = hashPassword("dummy-customer-password-for-timing");
 
-export interface CustomerAccount { id: number; phone: string; name: string; verified: boolean }
+export interface CustomerAccount {
+  id: number; phone: string; name: string; verified: boolean;
+  /** still using the mobile number staff set as the starting password */
+  passwordIsDefault?: boolean;
+}
 
 export interface SignupInput { name: string; phone: string; password: string }
 
@@ -70,19 +74,21 @@ export async function startSession(db: Db, accountId: number, ip: string, userAg
 
 export async function customerLogin(db: Db, phoneInput: string, password: string, ip: string, userAgent?: string) {
   const phone = normalizePhone(phoneInput);
-  const a = phone ? await maybeOne<{ id: number; password_hash: string }>(db, "select id, password_hash from customer_accounts where phone=$1", [phone]) : null;
+  const a = phone ? await maybeOne<{ id: number; password_hash: string; disabled_at: string | null }>(db,
+    "select id, password_hash, disabled_at from customer_accounts where phone=$1", [phone]) : null;
   const ok = a ? verifyPassword(password ?? "", a.password_hash) : (verifyPassword(password ?? "", DUMMY_HASH), false);
   if (!a || !ok) throw new AppError("মোবাইল নম্বর বা পাসওয়ার্ড সঠিক নয়", "auth", 401);
+  if (a.disabled_at) throw new AppError("এই অ্যাকাউন্টের লগইন বন্ধ আছে। হটলাইনে ফোন করুন।", "auth", 403);
   await audit(db, { action: "login", entity: "customer_account", entityId: a.id, ip });
   return startSession(db, a.id, ip, userAgent);
 }
 
 export async function accountFromToken(db: Db, token: string | undefined | null): Promise<CustomerAccount | null> {
   if (!token) return null;
-  const r = await maybeOne<{ id: number; phone: string; name: string; verified_at: string | null }>(db,
-    `select a.id, a.phone, a.name, a.verified_at from customer_sessions s join customer_accounts a on a.id=s.account_id
-      where s.id=$1 and s.expires_at > now()`, [sha256(token)]);
-  return r ? { id: r.id, phone: r.phone, name: r.name, verified: r.verified_at != null } : null;
+  const r = await maybeOne<{ id: number; phone: string; name: string; verified_at: string | null; password_is_default: boolean }>(db,
+    `select a.id, a.phone, a.name, a.verified_at, a.password_is_default from customer_sessions s join customer_accounts a on a.id=s.account_id
+      where s.id=$1 and s.expires_at > now() and a.disabled_at is null`, [sha256(token)]);
+  return r ? { id: r.id, phone: r.phone, name: r.name, verified: r.verified_at != null, passwordIsDefault: r.password_is_default } : null;
 }
 
 export async function customerLogout(db: Db, token: string) {
@@ -172,8 +178,10 @@ export async function getCustomerPanel(db: Db, account: CustomerAccount) {
 
 export async function accountForPhone(db: Db, phone: string) {
   return maybeOne(db,
-    `select a.id, a.phone, a.name, a.created_at, a.verified_at, u.full_name as verified_by_name
-       from customer_accounts a left join users u on u.id=a.verified_by where a.phone=$1`, [phone]);
+    `select a.id, a.phone, a.name, a.created_at, a.verified_at, a.disabled_at, a.last_login_at, a.password_is_default, a.password_changed_at,
+            u.full_name as verified_by_name, cb.full_name as created_by_name
+       from customer_accounts a left join users u on u.id=a.verified_by left join users cb on cb.id=a.created_by
+      where a.phone=$1`, [phone]);
 }
 
 /** Staff confirm (after speaking to the customer on this number) that the account belongs to them. */
@@ -185,4 +193,111 @@ export async function setAccountVerified(db: Db, actor: Actor, accountId: number
   await db.query("update customer_accounts set verified_at=$2, verified_by=$3 where id=$1",
     [accountId, verified ? new Date().toISOString() : null, verified ? actor.id : null]);
   await audit(db, { userId: actor.id, action: verified ? "verify" : "unverify", entity: "customer_account", entityId: accountId, ip: actor.ip });
+}
+
+/**
+ * Staff open a website login for a customer who has none (e.g. existing ERP customers).
+ * Staff know the customer, so the account starts verified. The password starts as the mobile number.
+ */
+export async function grantAccess(db: Db, actor: Actor, input: { phone: string; name: string }) {
+  requirePerm(actor, "customer.edit");
+  const phone = normalizePhone(input.phone);
+  if (!phone) throw new ValidationError("সঠিক মোবাইল নম্বর নেই");
+  const name = (input.name ?? "").trim();
+  if (name.length < 2) throw new ValidationError("নাম দরকার");
+  const existing = await maybeOne(db, "select id from customer_accounts where phone=$1 for update", [phone]);
+  if (existing) throw new AppError("এই নম্বরে আগেই অ্যাকাউন্ট আছে");
+  // Starting password is the customer's mobile number (owner's choice); the panel keeps asking them to change it.
+  const password = phone;
+  const a = await one(db,
+    `insert into customer_accounts(phone, name, password_hash, password_is_default, verified_at, verified_by, created_by)
+     values ($1,$2,$3, true, now(), $4, $4) returning id`, [phone, name.slice(0, 120), hashPassword(password), actor.id]);
+  await audit(db, { userId: actor.id, action: "grant_access", entity: "customer_account", entityId: a.id, ip: actor.ip });
+  return { accountId: a.id as number, phone, password };
+}
+
+/** Switch a website login off (ends open sessions) or back on. */
+export async function setAccountEnabled(db: Db, actor: Actor, accountId: number, enabled: boolean) {
+  requirePerm(actor, "customer.edit");
+  const a = await maybeOne(db, "select id, disabled_at from customer_accounts where id=$1 for update", [accountId]);
+  if (!a) throw new NotFoundError("অ্যাকাউন্ট পাওয়া যায়নি");
+  if (enabled === (a.disabled_at == null)) return;
+  await db.query("update customer_accounts set disabled_at=$2, disabled_by=$3 where id=$1",
+    [accountId, enabled ? null : new Date().toISOString(), enabled ? null : actor.id]);
+  if (!enabled) await db.query("delete from customer_sessions where account_id=$1", [accountId]);
+  await audit(db, { userId: actor.id, action: enabled ? "enable" : "disable", entity: "customer_account", entityId: accountId, ip: actor.ip });
+}
+
+/** For a customer who forgot their password: reset it to their mobile number and end open sessions. */
+export async function resetAccountPassword(db: Db, actor: Actor, accountId: number) {
+  requirePerm(actor, "customer.edit");
+  const a = await maybeOne(db, "select id, phone from customer_accounts where id=$1 for update", [accountId]);
+  if (!a) throw new NotFoundError("অ্যাকাউন্ট পাওয়া যায়নি");
+  const password = a.phone as string; // back to the mobile number; the customer changes it from the panel
+  await db.query("update customer_accounts set password_hash=$2, password_is_default=true where id=$1", [accountId, hashPassword(password)]);
+  await db.query("delete from customer_sessions where account_id=$1", [accountId]);
+  await audit(db, { userId: actor.id, action: "reset_password", entity: "customer_account", entityId: accountId, ip: actor.ip });
+  return { phone: a.phone as string, password };
+}
+
+/** Customer changes their own password from the panel. Other open sessions are ended; this one stays. */
+export async function changeOwnPassword(db: Db, account: CustomerAccount, input: { current: string; next: string; confirm: string }, keepToken: string, ip: string) {
+  const errors: Record<string, string> = {};
+  if ((input.next ?? "").length < MIN_PASSWORD) errors.next = `নতুন পাসওয়ার্ড অন্তত ${MIN_PASSWORD} অক্ষরের দিন`;
+  else if (input.next.length > 200) errors.next = "পাসওয়ার্ড অনেক বড়";
+  else if (normalizePhone(input.next) === account.phone) errors.next = "মোবাইল নম্বর ছাড়া অন্য কোনো পাসওয়ার্ড দিন";
+  if (input.next !== input.confirm) errors.confirm = "দুইবার একই পাসওয়ার্ড দিন";
+  const a = await one<{ password_hash: string }>(db, "select password_hash from customer_accounts where id=$1 for update", [account.id]);
+  if (!verifyPassword(input.current ?? "", a.password_hash)) errors.current = "বর্তমান পাসওয়ার্ড সঠিক নয়";
+  if (Object.keys(errors).length) throw new ValidationError("পাসওয়ার্ড বদলানো যায়নি", errors);
+  await db.query("update customer_accounts set password_hash=$2, password_is_default=false, password_changed_at=now() where id=$1",
+    [account.id, hashPassword(input.next)]);
+  await db.query("delete from customer_sessions where account_id=$1 and id <> $2", [account.id, sha256(keepToken)]);
+  await audit(db, { action: "change_password", entity: "customer_account", entityId: account.id, ip });
+}
+
+export type AccountFilter = "all" | "active" | "disabled" | "default_password" | "unverified";
+export interface AccountListRow {
+  id: number; phone: string; name: string; created_at: string; last_login_at: string | null;
+  verified: boolean; disabled: boolean; password_is_default: boolean; created_by_name: string | null;
+  customer_id: number | null; customer_code: string | null; order_id: number | null; orders: number;
+}
+
+/** Every website (customer-role) login, for the ERP list page. Staff with customer.view only. */
+export async function listAccounts(db: Db, actor: Actor, opts: { q?: string; filter?: AccountFilter } = {}) {
+  requirePerm(actor, "customer.view");
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const term = (opts.q ?? "").trim();
+  if (term) {
+    params.push(`%${term}%`);
+    where.push(`(a.name ilike $${params.length} or a.phone like $${params.length})`);
+  }
+  switch (opts.filter) {
+    case "active": where.push("a.disabled_at is null"); break;
+    case "disabled": where.push("a.disabled_at is not null"); break;
+    case "default_password": where.push("a.password_is_default"); break;
+    case "unverified": where.push("a.verified_at is null"); break;
+  }
+  const rows = await q<AccountListRow>(db,
+    `select a.id, a.phone, a.name, a.created_at, a.last_login_at,
+            a.verified_at is not null as verified, a.disabled_at is not null as disabled, a.password_is_default,
+            u.full_name as created_by_name,
+            c.id as customer_id, c.code as customer_code,
+            (select o.id from orders o where o.account_id=a.id or o.contact_phone=a.phone order by o.created_at desc limit 1) as order_id,
+            (select count(*)::int from orders o where o.account_id=a.id or o.contact_phone=a.phone) as orders
+       from customer_accounts a
+       left join users u on u.id=a.created_by
+       left join lateral (select id, code from customers where phone=a.phone or alt_phone=a.phone order by id limit 1) c on true
+      ${where.length ? "where " + where.join(" and ") : ""}
+      order by coalesce(a.last_login_at, a.created_at) desc
+      limit 500`, params);
+  const counts = await one<{ total: number; active: number; disabled: number; default_password: number; unverified: number }>(db,
+    `select count(*)::int as total,
+            count(*) filter (where disabled_at is null)::int as active,
+            count(*) filter (where disabled_at is not null)::int as disabled,
+            count(*) filter (where password_is_default)::int as default_password,
+            count(*) filter (where verified_at is null)::int as unverified
+       from customer_accounts`);
+  return { rows, counts };
 }

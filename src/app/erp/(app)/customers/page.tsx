@@ -11,7 +11,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   const rows = await searchCustomers(getPool(), a, sp.q);
   return (
     <>
-      <PageHead title="গ্রাহক"><Link className="btn" href="/erp/customers/new">+ নতুন গ্রাহক</Link></PageHead>
+      <PageHead title="গ্রাহক"><Link className="btn secondary" href="/erp/customers/logins">গ্রাহক লগইন তালিকা</Link> <Link className="btn" href="/erp/customers/new">+ নতুন গ্রাহক</Link></PageHead>
       <form className="card row"><div><input name="q" defaultValue={sp.q} placeholder="নাম / কোড / মোবাইল" /></div><button className="btn">খুঁজুন</button></form>
       <div className="card table-wrap">{rows.length ? (
         <table><thead><tr><th>কোড</th><th>নাম</th><th>মোবাইল</th><th>এলাকা</th><th className="num">ক্রেডিট সীমা</th><th className="num">পাওনা</th><th className="num">অগ্রিম</th></tr></thead>

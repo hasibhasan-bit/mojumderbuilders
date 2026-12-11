@@ -10,6 +10,8 @@ import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import CustomerFields from "@/components/CustomerFields";
 import { PageHead, Tk, DateBn, DateTimeBn, Status, Denied, Empty } from "@/components/ui";
 import { customerAction, allocateAction } from "../../../actions";
+import WebsiteAccessCard from "@/components/WebsiteAccessCard";
+import { accountForPhone } from "@/services/customerAccounts";
 
 export const dynamic = "force-dynamic";
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +22,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   if (r.error) return <Denied message={r.error} />;
   const p = r.data!;
   const units = await allUnits(db);
+  const webAccount = await accountForPhone(db, p.customer.phone);
   const open = p.invoices.filter((i: any) => D(i.outstanding).gt(0));
   const credits = p.receipts.filter((x: any) => D(x.unapplied).gt(0));
   let bal = D(0);
@@ -34,6 +37,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <div className="stat"><div className="l">নিট</div><div className="v"><Tk v={D(p.balances.receivable).minus(p.balances.advance).toFixed(2)} /></div></div>
         <div className="stat"><div className="l">ক্রেডিট সীমা</div><div className="v"><Tk v={p.customer.credit_limit} /></div></div>
       </div>
+      <WebsiteAccessCard account={webAccount} phone={p.customer.phone} name={p.customer.name} canEdit={can(a, "customer.edit")} />
       {p.followups.length > 0 && <div className="alert info">ফলোআপ: {p.followups.map((f: any) => <span key={f.id}><Link href={`/erp/orders/${f.id}`}>{f.order_no}</Link> (<DateTimeBn v={f.next_followup_at} />) </span>)}</div>}
       {can(a, "customer.edit") && <details className="card"><summary>যোগাযোগ ও ঠিকানা সম্পাদনা</summary>
         <ActionForm action={customerAction}><input type="hidden" name="id" value={p.customer.id} /><CustomerFields c={p.customer} units={units} /><SubmitButton>সংরক্ষণ</SubmitButton></ActionForm></details>}

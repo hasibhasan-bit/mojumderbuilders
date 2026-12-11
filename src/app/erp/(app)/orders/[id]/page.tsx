@@ -13,8 +13,9 @@ import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { PageHead, Status, Tk, Qty, DateBn, DateTimeBn, Denied } from "@/components/ui";
 import {
   updateOrderAction, quoteAction, acceptQuoteAction, confirmOrderAction, cancelOrderAction, createChallanAction, postChallanAction,
-  cancelChallanAction, invoiceAction, receiptAction, allocateAction, salesReturnAction, noteAction, verifyCustomerAccountAction,
+  cancelChallanAction, invoiceAction, receiptAction, allocateAction, salesReturnAction, noteAction, createCustomerFromOrderAction,
 } from "../../../actions";
+import WebsiteAccessCard from "@/components/WebsiteAccessCard";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <h3>{o.contact_name} <span className="muted">{o.contact_phone}</span></h3>
           {d.customer ? <p>গ্রাহক: <Link href={`/erp/customers/${d.customer.id}`}>{d.customer.name} ({d.customer.code})</Link>
             {d.balances && <> · পাওনা <Tk v={d.balances.receivable} /> · অগ্রিম <Tk v={d.balances.advance} /></>}</p>
-            : <p className="muted">গ্রাহক রেকর্ড এখনো যুক্ত হয়নি (নিশ্চিত করার সময় মোবাইল দিয়ে মিলিয়ে তৈরি হবে)।</p>}
+            : <div className="muted">গ্রাহক রেকর্ড এখনো যুক্ত হয়নি (নিশ্চিত করার সময় মোবাইল দিয়ে মিলিয়ে তৈরি হবে)।
+                {can(a, "customer.edit") && can(a, "order.edit") && d.customerMatches.length === 0 && (
+                  <ActionForm action={createCustomerFromOrderAction}>
+                    <input type="hidden" name="order_id" value={o.id} />
+                    <SubmitButton className="btn small secondary">এখনই গ্রাহক রেকর্ড তৈরি করুন</SubmitButton>
+                  </ActionForm>
+                )}
+              </div>}
           <p>হোয়াটসঅ্যাপ: {o.whatsapp_phone
               ? <><a href={`https://wa.me/88${o.whatsapp_phone}`} target="_blank" rel="noopener noreferrer">{o.whatsapp_phone}</a>{o.whatsapp_phone === o.contact_phone && <span className="muted"> (মোবাইল নম্বরই)</span>}</>
               : "—"}
@@ -61,22 +69,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               : o.transport_mode === "company" ? <span className="badge info">মজুমদার বিল্ডার্সের গাড়ি</span> : "—"}</p>
           <p>ঠিকানা: {o.delivery_address ?? "—"}<br />পছন্দের তারিখ: <DateBn v={o.preferred_date} /><br />ইউনিট: {d.unit?.name_bn ?? <span className="badge warn">নির্ধারিত নয়</span>}<br />দায়িত্বপ্রাপ্ত: {d.assignee?.full_name ?? "—"}<br />শেষ যোগাযোগ: <DateTimeBn v={o.last_contact_at} /> · পরবর্তী ফলোআপ: <DateTimeBn v={o.next_followup_at} /></p>
           {o.customer_note && <p className="alert info">গ্রাহকের মন্তব্য: {o.customer_note}</p>}
-          {account && (
-            <div className={`alert ${account.verified_at ? "ok" : "warn"}`}>
-              <b>ওয়েবসাইট অ্যাকাউন্ট:</b> {account.name} ({account.phone}) · খোলা হয়েছে <DateBn v={account.created_at} />
-              <br />
-              {account.verified_at
-                ? <>যাচাইকৃত: {account.verified_by_name ?? "—"}, <DateTimeBn v={account.verified_at} />। গ্রাহক এই নম্বরের সব অর্ডার ও ইনভয়েস দেখতে পান।</>
-                : <>যাচাই হয়নি। গ্রাহক এখন শুধু অ্যাকাউন্ট থেকে দেওয়া অর্ডার দেখতে পান। ফোনে কথা বলে নিশ্চিত হলে যাচাই করুন, তখন এই নম্বরের সব অর্ডার ও ইনভয়েস দেখবেন।</>}
-              {can(a, "customer.edit") && (
-                <div style={{ marginTop: ".5rem" }}><ActionForm action={verifyCustomerAccountAction}>
-                  <input type="hidden" name="account_id" value={account.id} />
-                  <input type="hidden" name="verified" value={account.verified_at ? "0" : "1"} />
-                  <SubmitButton className={`btn small${account.verified_at ? " secondary" : ""}`}>{account.verified_at ? "যাচাই বাতিল করুন" : "অ্যাকাউন্ট যাচাই করুন"}</SubmitButton>
-                </ActionForm></div>
-              )}
-            </div>
-          )}
+          <WebsiteAccessCard account={account} phone={o.contact_phone} name={d.customer?.name ?? o.contact_name} canEdit={can(a, "customer.edit")} />
         </div>
         {can(a, "order.edit") && (
           <ActionForm action={updateOrderAction} className="card">

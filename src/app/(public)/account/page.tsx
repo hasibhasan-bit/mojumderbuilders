@@ -30,9 +30,16 @@ export default async function CustomerPanel() {
         </div>
         <div className="sf-header-actions">
           <Link href="/#order" className="sf-btn" style={{ width: "auto" }}>নতুন অর্ডার</Link>
+          <Link href="/account/password" className="sf-btn outline">পাসওয়ার্ড বদলান</Link>
           <form action={customerLogoutAction}><button className="sf-btn outline">লগআউট</button></form>
         </div>
       </div>
+
+      {me.passwordIsDefault && (
+        <div className="alert warn">
+          আপনার পাসওয়ার্ড এখন আপনার মোবাইল নম্বর। নম্বরটা অন্যরাও জানতে পারেন, তাই নিরাপত্তার জন্য <Link href="/account/password"><b>এখনই নিজের পাসওয়ার্ড দিন</b></Link>।
+        </div>
+      )}
 
       {!me.verified && (
         <div className="alert info">

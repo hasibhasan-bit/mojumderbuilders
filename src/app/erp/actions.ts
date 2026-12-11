@@ -9,7 +9,7 @@ import {
 import { createChallan, postChallan, cancelDraftChallan, createVehicle, createDriver, createTrip, addTripExpense, closeTrip } from "@/services/delivery";
 import { createInvoice, createReceipt, allocateToInvoice, createSalesReturn } from "@/services/billing";
 import { createCustomer, updateCustomer } from "@/services/customers";
-import { setAccountVerified } from "@/services/customerAccounts";
+import { setAccountVerified, grantAccess, setAccountEnabled, resetAccountPassword } from "@/services/customerAccounts";
 import { upsertProduct } from "@/services/catalog";
 import {
   createSupplier, addSupplierRate, createPurchaseOrder, receiveGoods, createSupplierBill, createSupplierPayment, allocateToBill,
@@ -64,6 +64,32 @@ export const updateOrderAction = staffAction(async (a, fd, db) => {
 
 export const verifyCustomerAccountAction = staffAction(async (a, fd, db) => {
   await setAccountVerified(db, a, Number(s(fd, "account_id")), s(fd, "verified") === "1");
+});
+
+/** Create the customer record from a website/phone order's contact details right away, instead of at confirmation. */
+export const createCustomerFromOrderAction = staffAction(async (a, fd, db) => {
+  const id = Number(s(fd, "order_id"));
+  const o = await one(db, "select contact_name, contact_phone, delivery_address, unit_id, customer_id from orders where id=$1", [id]);
+  if (o.customer_id) return { message: "গ্রাহক রেকর্ড আগেই যুক্ত আছে" };
+  const c = await createCustomer(db, a, { name: o.contact_name, phone: o.contact_phone, address: o.delivery_address, home_unit_id: o.unit_id });
+  await updateOrder(db, a, id, { customerId: c.id });
+  return { message: `গ্রাহক রেকর্ড তৈরি হয়েছে (${c.code})` };
+});
+
+export const grantWebsiteAccessAction = staffAction(async (a, fd, db) => {
+  const r = await grantAccess(db, a, { phone: s(fd, "phone"), name: s(fd, "name") });
+  return { message: `লগইন অ্যাক্সেস দেওয়া হয়েছে। গ্রাহক মোবাইল নম্বর ${r.phone} দিয়ে লগইন করবেন, শুরুর পাসওয়ার্ডও এই মোবাইল নম্বর। লগইনের পর "পাসওয়ার্ড বদলান" থেকে নিজের পাসওয়ার্ড দিতে বলুন।` };
+});
+
+export const websiteAccessEnabledAction = staffAction(async (a, fd, db) => {
+  const enabled = s(fd, "enabled") === "1";
+  await setAccountEnabled(db, a, Number(s(fd, "account_id")), enabled);
+  return { message: enabled ? "লগইন চালু করা হয়েছে" : "লগইন বন্ধ করা হয়েছে" };
+});
+
+export const resetWebsitePasswordAction = staffAction(async (a, fd, db) => {
+  const r = await resetAccountPassword(db, a, Number(s(fd, "account_id")));
+  return { message: `পাসওয়ার্ড আবার মোবাইল নম্বরে (${r.phone}) ফিরিয়ে দেওয়া হয়েছে। আগের পাসওয়ার্ড আর কাজ করবে না। গ্রাহককে লগইন করে নতুন পাসওয়ার্ড দিতে বলুন।` };
 });
 
 export const replaceLinesAction = staffAction(async (a, fd, db) => {
