@@ -13,10 +13,13 @@ export function getPool(): Pool {
   if (!globalThis.__mbPool) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");
+    // Poolers (Neon "-pooler" hosts, PgBouncer) refuse the startup "options" parameter. There the
+    // database itself carries timezone=Asia/Dhaka (migration 008), so the setting is skipped.
+    const pooled = /-pooler\./.test(url) || process.env.DB_POOLED === "true";
     globalThis.__mbPool = new Pool({
       connectionString: url,
       max: Number(process.env.DB_POOL_MAX ?? 10),
-      options: "-c timezone=Asia/Dhaka",
+      ...(pooled ? {} : { options: "-c timezone=Asia/Dhaka" }),
     });
   }
   return globalThis.__mbPool;

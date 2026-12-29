@@ -35,7 +35,8 @@ export async function migrate(url: string, log = true) {
 
 if (require.main === module) {
   loadEnv();
-  migrate(process.env.DATABASE_URL!).catch((e) => {
+  // Migrations hold a session advisory lock, so they need a direct (unpooled) connection when one is given.
+  migrate(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL!).catch((e) => {
     console.error(e.message);
     process.exit(1);
   });
